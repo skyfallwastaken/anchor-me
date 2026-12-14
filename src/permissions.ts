@@ -16,33 +16,36 @@ async function isAdmin(client: WebClient, userId: string): Promise<boolean> {
 }
 
 async function getChannelManagers(channelId: string): Promise<string[] | null> {
-  if (!config.slack.xoxcToken || !config.slack.xoxdToken) {
+  const { adminXoxc, adminXoxd } = config.slack;
+  if (!adminXoxc || !adminXoxd) {
     return null;
   }
-  const body = new URLSearchParams({
-    token: config.slack.xoxcToken,
-    entity_id: channelId,
-    role_id: CHANNEL_MANAGER_ROLE,
-  });
+
   const res = await fetch(
     "https://slack.com/api/admin.roles.entity.listAssignments?_x_gantry=false",
     {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
-        Cookie: `d=${config.slack.xoxdToken}`,
+        Cookie: `d=${adminXoxd}`,
       },
-      body,
+      body: new URLSearchParams({
+        token: adminXoxc,
+        entity_id: channelId,
+        role_id: CHANNEL_MANAGER_ROLE,
+      }),
     },
   );
+
   const data = (await res.json()) as {
     ok: boolean;
     role_assignments?: { role_id: string; users?: string[] }[];
   };
-  if (!data.ok || !data.role_assignments) {
-    return [];
+  if (!data.ok) {
+    return null;
   }
-  const assignment = data.role_assignments.find(
+
+  const assignment = data.role_assignments?.find(
     (a) => a.role_id === CHANNEL_MANAGER_ROLE,
   );
   return assignment?.users ?? [];
@@ -70,9 +73,11 @@ export async function isChannelManager(
   if (await isAdmin(client, userId)) {
     return true;
   }
+
   const managers = await getChannelManagers(channelId);
   if (managers && managers.length > 0) {
     return managers.includes(userId);
   }
+
   return isChannelCreator(client, userId, channelId);
 }

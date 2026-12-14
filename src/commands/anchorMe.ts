@@ -1,9 +1,10 @@
 import type { AllMiddlewareArgs, SlackCommandMiddlewareArgs } from "@slack/bolt";
-import { buildAnchorModal } from "../anchor.ts";
+import { config } from "../config.ts";
 import { isChannelManager } from "../permissions.ts";
-import { getAnchor, setAnchorEnabled } from "../store.ts";
+import { buildAnchorModal } from "../slack/anchorModal.tsx";
+import { getAnchor, getUserToken, setAnchorEnabled } from "../store.ts";
 
-export async function anchorCommand({
+export async function anchorMeCommand({
   ack,
   command,
   client,
@@ -14,8 +15,7 @@ export async function anchorCommand({
   const channel = command.channel_id;
   const performer = command.user_id;
 
-  const allowed = await isChannelManager(client, performer, channel);
-  if (!allowed) {
+  if (!(await isChannelManager(client, performer, channel))) {
     await respond(
       "looks like you're not a channel manager! only channel managers can configure Anchor.",
     );
@@ -51,6 +51,14 @@ export async function anchorCommand({
       action === "enable"
         ? "yay! i've enabled anchor for this channel :D"
         : "hey! i've disabled anchor for this channel :)",
+    );
+    return;
+  }
+
+  const userToken = getUserToken(performer);
+  if (!userToken || !userToken.scopes.includes("chat:write")) {
+    await respond(
+      `to configure Anchor i need to post as you — please authorise me here: ${config.installUrl}`,
     );
     return;
   }

@@ -13,6 +13,14 @@ db.exec(`
 `);
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS user_tokens (
+    user_id TEXT PRIMARY KEY,
+    token TEXT NOT NULL,
+    scopes TEXT NOT NULL
+  );
+`);
+
+db.exec(`
   CREATE TABLE IF NOT EXISTS anchors (
     channel_id TEXT PRIMARY KEY,
     message TEXT NOT NULL,
@@ -25,58 +33,67 @@ db.exec(`
   );
 `);
 
-function installationKey(
-  enterpriseId: string | undefined,
-  teamId: string | undefined,
-  isEnterpriseInstall: boolean | undefined,
-): string {
-  if (isEnterpriseInstall && enterpriseId) {
-    return `e:${enterpriseId}`;
+function installationKey(query: {
+  enterpriseId?: string;
+  teamId?: string;
+  isEnterpriseInstall?: boolean;
+}): string {
+  if (query.isEnterpriseInstall && query.enterpriseId) {
+    return `e:${query.enterpriseId}`;
   }
-  return `t:${teamId}`;
+  return `t:${query.teamId}`;
 }
 
 export function storeInstallation(installation: Installation): void {
-  const key = installationKey(
-    installation.enterprise?.id,
-    installation.team?.id,
-    installation.isEnterpriseInstall,
-  );
   db.query("INSERT OR REPLACE INTO installations (id, data) VALUES (?, ?)").run(
-    key,
+    installationKey({
+      enterpriseId: installation.enterprise?.id,
+      teamId: installation.team?.id,
+      isEnterpriseInstall: installation.isEnterpriseInstall,
+    }),
     JSON.stringify(installation),
   );
+
+  const user = installation.user;
+  if (user?.token && user.id) {
+    db.query(
+      "INSERT OR REPLACE INTO user_tokens (user_id, token, scopes) VALUES (?, ?, ?)",
+    ).run(user.id, user.token, JSON.stringify(user.scopes ?? []));
+  }
 }
 
-export function fetchInstallation(
-  query: InstallationQuery<boolean>,
-): Installation {
-  const key = installationKey(
-    query.enterpriseId,
-    query.teamId,
-    query.isEnterpriseInstall,
-  );
+export function fetchInstallation(query: InstallationQuery<boolean>): Installation {
   const row = db
-    .query<{ data: string }, [string]>(
-      "SELECT data FROM installations WHERE id = ?",
-    )
-    .get(key);
+    .query<{ data: string }, [string]>("SELECT data FROM installations WHERE id = ?")
+    .get(installationKey(query));
   if (!row) {
-    throw new Error(`No installation found for ${key}`);
+    throw new Error("No installation found");
   }
   return JSON.parse(row.data) as Installation;
 }
 
 export function deleteInstallation(query: InstallationQuery<boolean>): void {
-  const key = installationKey(
-    query.enterpriseId,
-    query.teamId,
-    query.isEnterpriseInstall,
-  );
-  db.query("DELETE FROM installations WHERE id = ?").run(key);
+  db.query("DELETE FROM installations WHERE id = ?").run(installationKey(query));
 }
 
-export type AnchorConfig = {
+export type UserToken = {
+  token: string;
+  scopes: string[];
+};
+
+export function getUserToken(userId: string): UserToken | null {
+  const row = db
+    .query<{ token: string; scopes: string }, [string]>(
+      "SELECT token, scopes FROM user_tokens WHERE user_id = ?",
+    )
+    .get(userId);
+  if (!row) {
+    return null;
+  }
+  return { token: row.token, scopes: JSON.parse(row.scopes) as string[] };
+}
+
+export type Anchor = {
   channelId: string;
   message: string;
   enabled: boolean;
@@ -94,7 +111,13 @@ type AnchorRow = {
   user_id: string;
 };
 
-function rowToConfig(row: AnchorRow): AnchorConfig {
+export function getAnchor(channelId: string): Anchor | null {
+  const row = db
+    .query<AnchorRow, [string]>("SELECT * FROM anchors WHERE channel_id = ?")
+    .get(channelId);
+  if (!row) {
+    return null;
+  }
   return {
     channelId: row.channel_id,
     message: row.message,
@@ -105,14 +128,7 @@ function rowToConfig(row: AnchorRow): AnchorConfig {
   };
 }
 
-export function getAnchor(channelId: string): AnchorConfig | null {
-  const row = db
-    .query<AnchorRow, [string]>("SELECT * FROM anchors WHERE channel_id = ?")
-    .get(channelId);
-  return row ? rowToConfig(row) : null;
-}
-
-export function upsertAnchor(input: {
+export function upsertAnchor(anchor: {
   channelId: string;
   message: string;
   unfurl: boolean;
@@ -131,23 +147,27 @@ export function upsertAnchor(input: {
        user_id = $user,
        updated_at = $now`,
   ).run({
-    $channel: input.channelId,
-    $message: input.message,
-    $unfurl: input.unfurl ? 1 : 0,
-    $ts: input.messageTs,
-    $user: input.userId,
+    $channel: anchor.channelId,
+    $message: anchor.message,
+    $unfurl: anchor.unfurl ? 1 : 0,
+    $ts: anchor.messageTs,
+    $user: anchor.userId,
     $now: now,
   });
 }
 
 export function setAnchorEnabled(channelId: string, enabled: boolean): void {
-  db.query(
-    "UPDATE anchors SET enabled = ?, updated_at = ? WHERE channel_id = ?",
-  ).run(enabled ? 1 : 0, new Date().toISOString(), channelId);
+  db.query("UPDATE anchors SET enabled = ?, updated_at = ? WHERE channel_id = ?").run(
+    enabled ? 1 : 0,
+    new Date().toISOString(),
+    channelId,
+  );
 }
 
 export function setAnchorMessageTs(channelId: string, messageTs: string): void {
-  db.query(
-    "UPDATE anchors SET message_ts = ?, updated_at = ? WHERE channel_id = ?",
-  ).run(messageTs, new Date().toISOString(), channelId);
+  db.query("UPDATE anchors SET message_ts = ?, updated_at = ? WHERE channel_id = ?").run(
+    messageTs,
+    new Date().toISOString(),
+    channelId,
+  );
 }

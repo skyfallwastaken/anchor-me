@@ -5,7 +5,10 @@
     "background_color": "#1f6feb"
   },
   "features": {
-    "bot_user": { "display_name": "Anchor Me", "always_online": true },
+    "bot_user": {
+      "display_name": "Anchor Me",
+      "always_online": true
+    },
     "slash_commands": [
       {
         "command": "/anchor-me",
@@ -17,19 +20,36 @@
     ]
   },
   "oauth_config": {
-    "redirect_urls": ["https://anchor-me.skyfall.dev/slack/oauth_redirect"],
+    "redirect_urls": [
+      "https://anchor-me.skyfall.dev/slack/oauth_redirect"
+    ],
     "scopes": {
       "bot": [
-        "commands","chat:write","chat:write.public","chat:write.customize",
-        "channels:join","channels:history","channels:read",
-        "groups:history","groups:read","pins:write","users:read"
+        "commands",
+        "chat:write",
+        "chat:write.public",
+        "chat:write.customize",
+        "channels:join",
+        "channels:history",
+        "channels:read",
+        "groups:history",
+        "groups:read",
+        "pins:write",
+        "users:read"
+      ],
+      "user": [
+        "chat:write",
+        "pins:write"
       ]
     }
   },
   "settings": {
     "event_subscriptions": {
       "request_url": "https://anchor-me.skyfall.dev/slack/events",
-      "bot_events": ["message.channels","message.groups"]
+      "bot_events": [
+        "message.channels",
+        "message.groups"
+      ]
     },
     "interactivity": {
       "is_enabled": true,

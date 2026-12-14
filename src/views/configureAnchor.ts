@@ -1,7 +1,10 @@
 import type { AllMiddlewareArgs, SlackViewMiddlewareArgs } from "@slack/bolt";
-import type { RichTextBlock } from "../anchor.ts";
-import { postAnchor } from "../anchor.ts";
-import { getAnchor, upsertAnchor } from "../store.ts";
+import type { RichTextBlock } from "../slack/anchor.ts";
+import { postAnchor } from "../slack/anchor.ts";
+import { getAnchor, getUserToken, upsertAnchor } from "../store.ts";
+
+type RichTextState = { rich_text_value?: RichTextBlock };
+type CheckboxState = { selected_options?: { value: string }[] };
 
 export async function configureAnchorView({
   ack,
@@ -11,39 +14,59 @@ export async function configureAnchorView({
 }: SlackViewMiddlewareArgs & AllMiddlewareArgs): Promise<void> {
   await ack();
 
-  const userId = body.user.id;
-  const [channel] = (view.private_metadata || "").split("|");
+  const performer = body.user.id;
+  const channel = view.private_metadata.split("|")[0];
   if (!channel) {
     return;
   }
 
-  const values = view.state.values as Record<string, Record<string, any>>;
-  const richTextValue = values.anchor_input?.anchor_input
-    ?.rich_text_value as RichTextBlock | undefined;
-  if (!richTextValue) {
+  const values = view.state.values;
+  const message = (values.anchor_input?.anchor_input as RichTextState | undefined)
+    ?.rich_text_value;
+  if (!message) {
     return;
   }
 
-  const selectedUnfurl =
-    values.unfurl_input?.unfurl_input?.selected_options ?? [];
-  const unfurl = selectedUnfurl.length > 0;
+  const selected = (values.unfurl_input?.unfurl_input as CheckboxState | undefined)
+    ?.selected_options;
+  const unfurl = (selected?.length ?? 0) > 0;
+
+  const userToken = getUserToken(performer);
+  if (!userToken) {
+    await client.chat.postMessage({
+      channel: performer,
+      text: "it looks like you need to authorise Anchor again. please re-run `/anchor-me` to start.",
+    });
+    return;
+  }
 
   const existing = getAnchor(channel);
   if (existing?.messageTs) {
+    const ownerToken = getUserToken(existing.userId) ?? userToken;
     try {
-      await client.chat.delete({ channel, ts: existing.messageTs });
+      await client.chat.delete({
+        channel,
+        ts: existing.messageTs,
+        token: ownerToken.token,
+      });
     } catch {
       void 0;
     }
   }
 
-  const ts = await postAnchor(client, channel, richTextValue, unfurl);
+  const messageTs = await postAnchor(client, {
+    channelId: channel,
+    message,
+    unfurl,
+    userToken: userToken.token,
+    canPinAsUser: userToken.scopes.includes("pins:write"),
+  });
 
   upsertAnchor({
     channelId: channel,
-    message: JSON.stringify(richTextValue),
+    message: JSON.stringify(message),
     unfurl,
-    messageTs: ts,
-    userId,
+    messageTs,
+    userId: performer,
   });
 }

@@ -1,12 +1,9 @@
 import type { AllMiddlewareArgs, SlackEventMiddlewareArgs } from "@slack/bolt";
-import type { RichTextBlock } from "../anchor.ts";
-import {
-  ANCHOR_METADATA_EVENT,
-  REANCHOR_SUBTYPES,
-  postAnchor,
-} from "../anchor.ts";
-import { config } from "../config.ts";
-import { getAnchor, setAnchorEnabled, setAnchorMessageTs } from "../store.ts";
+import type { RichTextBlock } from "../slack/anchor.ts";
+import { ANCHOR_METADATA_EVENT, REANCHOR_SUBTYPES, postAnchor } from "../slack/anchor.ts";
+import { getAnchor, getUserToken, setAnchorEnabled, setAnchorMessageTs } from "../store.ts";
+
+const AUTH_ERRORS = ["invalid_auth", "not_authed", "token_revoked", "account_inactive"];
 
 export async function messageEvent({
   event,
@@ -30,20 +27,7 @@ export async function messageEvent({
     return;
   }
 
-  const threadTs = message.thread_ts;
-
-  if (threadTs && threadTs === anchor.messageTs) {
-    if (config.slack.userToken && message.user) {
-      try {
-        await client.chat.delete({
-          channel: message.channel,
-          ts: message.ts,
-          token: config.slack.userToken,
-        });
-      } catch {
-        void 0;
-      }
-    }
+  if (message.thread_ts === anchor.messageTs) {
     if (message.user) {
       await client.chat.postEphemeral({
         channel: message.channel,
@@ -55,7 +39,7 @@ export async function messageEvent({
     return;
   }
 
-  if (threadTs && message.subtype !== "thread_broadcast") {
+  if (message.thread_ts && message.subtype !== "thread_broadcast") {
     return;
   }
 
@@ -63,34 +47,38 @@ export async function messageEvent({
     return;
   }
 
+  const owner = getUserToken(anchor.userId);
+  if (!owner) {
+    return;
+  }
+
   try {
     await client.chat.delete({
       channel: message.channel,
       ts: anchor.messageTs,
+      token: owner.token,
     });
   } catch {
     void 0;
   }
 
-  const messageBlock = JSON.parse(anchor.message) as RichTextBlock;
-
   try {
-    const ts = await postAnchor(
-      client,
-      message.channel,
-      messageBlock,
-      anchor.unfurl,
-    );
-    setAnchorMessageTs(message.channel, ts);
+    const messageTs = await postAnchor(client, {
+      channelId: message.channel,
+      message: JSON.parse(anchor.message) as RichTextBlock,
+      unfurl: anchor.unfurl,
+      userToken: owner.token,
+      canPinAsUser: owner.scopes.includes("pins:write"),
+    });
+    setAnchorMessageTs(message.channel, messageTs);
   } catch (error) {
     const code = (error as { data?: { error?: string } }).data?.error;
-    if (
-      code &&
-      ["invalid_auth", "not_authed", "token_revoked", "account_inactive"].includes(
-        code,
-      )
-    ) {
+    if (code && AUTH_ERRORS.includes(code)) {
       setAnchorEnabled(message.channel, false);
+      await client.chat.postMessage({
+        channel: anchor.userId,
+        text: `hey! i had to disable Anchor in <#${message.channel}> because i got this error - \`${code}\`. re-run \`/anchor-me\` to set it back up.`,
+      });
     }
   }
 }
