@@ -156,6 +156,10 @@ export function upsertAnchor(anchor: {
   });
 }
 
+export function deleteAnchor(channelId: string): void {
+  db.query("DELETE FROM anchors WHERE channel_id = ?").run(channelId);
+}
+
 export function setAnchorEnabled(channelId: string, enabled: boolean): void {
   db.query("UPDATE anchors SET enabled = ?, updated_at = ? WHERE channel_id = ?").run(
     enabled ? 1 : 0,

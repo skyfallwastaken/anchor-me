@@ -14,7 +14,7 @@
         "command": "/anchor-me",
         "url": "https://anchor-me.skyfall.dev/slack/events",
         "description": "Configure the anchored message for this channel",
-        "usage_hint": "[enable|disable]",
+        "usage_hint": "[enable|disable|remove]",
         "should_escape": false
       }
     ]

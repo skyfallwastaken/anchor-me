@@ -2,7 +2,7 @@ import type { AllMiddlewareArgs, SlackCommandMiddlewareArgs } from "@slack/bolt"
 import { config } from "../config.ts";
 import { isChannelManager } from "../permissions.ts";
 import { buildAnchorModal } from "../slack/anchorModal.tsx";
-import { getAnchor, getUserToken, setAnchorEnabled } from "../store.ts";
+import { deleteAnchor, getAnchor, getUserToken, setAnchorEnabled } from "../store.ts";
 
 export async function anchorMeCommand({
   ack,
@@ -44,6 +44,28 @@ export async function anchorMeCommand({
 
   const existing = getAnchor(channel);
   const action = command.text.trim().toLowerCase();
+
+  if (action === "remove") {
+    if (!existing) {
+      await respond("there's no anchor configured in this channel.");
+      return;
+    }
+    const owner = getUserToken(existing.userId);
+    if (existing.messageTs && owner) {
+      try {
+        await client.chat.delete({
+          channel,
+          ts: existing.messageTs,
+          token: owner.token,
+        });
+      } catch {
+        void 0;
+      }
+    }
+    deleteAnchor(channel);
+    await respond("done! i've removed the anchor from this channel.");
+    return;
+  }
 
   if (existing && (action === "enable" || action === "disable")) {
     setAnchorEnabled(channel, action === "enable");
