@@ -12,6 +12,7 @@
   "dependencies": {
     "@slack/bolt": "^4.4.0",
     "arktype": "^3.0.6",
+    "eta": "^4.6.1",
     "jsx-slack": "^6.1.2"
   },
   "devDependencies": {

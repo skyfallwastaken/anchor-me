@@ -4,15 +4,8 @@ import { BOT_SCOPES, USER_SCOPES, config } from "./config.ts";
 import { anchorMeCommand } from "./commands/anchorMe.ts";
 import { configureAnchorView } from "./views/configureAnchor.ts";
 import { messageEvent } from "./events/message.ts";
+import { renderFailure, renderSuccess } from "./pages.ts";
 import { deleteInstallation, fetchInstallation, storeInstallation } from "./store.ts";
-
-const SUCCESS_PAGE = `<!doctype html>
-<html>
-  <body style="font-family: system-ui, sans-serif; text-align: center; padding: 4rem;">
-    <h2>Anchor Me is authorised &#9875;</h2>
-    <p>You can close this tab and head back to Slack.</p>
-  </body>
-</html>`;
 
 const receiver = new HTTPReceiver({
   signingSecret: config.slack.signingSecret,
@@ -36,7 +29,11 @@ const receiver = new HTTPReceiver({
     callbackOptions: {
       success: (_installation, _options, _request, response) => {
         response.writeHead(200, { "Content-Type": "text/html" });
-        response.end(SUCCESS_PAGE);
+        response.end(renderSuccess());
+      },
+      failure: (_error, _options, _request, response) => {
+        response.writeHead(500, { "Content-Type": "text/html" });
+        response.end(renderFailure());
       },
     },
   },
