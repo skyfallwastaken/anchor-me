@@ -7,7 +7,7 @@ export function renderSuccess(): string {
     variant: "success",
     heading: "You're all set!",
     subtext:
-      "Anchor Me is authorised — you can close this tab and head back to Slack.",
+      "Anchor Me is authorised. You can close this tab and head back to Slack.",
   });
 }
 

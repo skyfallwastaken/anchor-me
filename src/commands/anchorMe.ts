@@ -80,7 +80,7 @@ export async function anchorMeCommand({
   const userToken = getUserToken(performer);
   if (!userToken || !userToken.scopes.includes("chat:write")) {
     await respond(
-      `to configure Anchor i need to post as you — please authorise me here: ${config.installUrl}`,
+      `to configure Anchor i need to post as you, so please authorise me here: ${config.installUrl}`,
     );
     return;
   }
